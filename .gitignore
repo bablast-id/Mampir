@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/db.json
+data/tunnel.json
+*.log
+.DS_Store
+.env
+.env.*

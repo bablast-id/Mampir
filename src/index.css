@@ -1,0 +1,278 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='light'] {
+  --bg-base: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+[data-theme='dark'] {
+  --bg-base: #0b1120;
+  --bg-card: #111827;
+  --bg-elevated: #1e293b;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.32);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-base);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.text-main {
+  color: var(--text-primary);
+}
+
+.text-sub {
+  color: var(--text-secondary);
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+/* Clean Leaflet JAJANZ Markers */
+.leaflet-container {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  background: var(--bg-elevated);
+  z-index: 10;
+}
+
+.jajanz-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.jajanz-pin-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.jajanz-pin-label {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme='dark'] .jajanz-pin-label {
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+.jajanz-pin {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+[data-theme='dark'] .jajanz-pin {
+  background: #1e293b;
+  border-color: #475569;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.jajanz-pin.is-featured {
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.22), 0 8px 18px rgba(15, 23, 42, 0.18);
+}
+
+.jajanz-pin.is-selected {
+  transform: scale(1.15);
+  border-color: #0d9488;
+  box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.28), 0 10px 22px rgba(15, 23, 42, 0.22);
+}
+
+.jajanz-pin.is-closed {
+  opacity: 0.6;
+  filter: grayscale(0.6);
+}
+
+.jajanz-pin-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+}
+
+[data-theme='dark'] .jajanz-pin-dot {
+  border-color: #111827;
+}
+
+.jajanz-pin-dot.open {
+  background: #10b981;
+}
+
+.jajanz-pin-dot.low_stock {
+  background: #f59e0b;
+}
+
+.jajanz-pin-dot.closed {
+  background: #94a3b8;
+}
+
+.jajanz-user-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0d9488;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 8px rgba(13, 148, 136, 0.24);
+}
+
+.leaflet-tooltip.jajanz-tooltip {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme='dark'] .leaflet-tooltip.jajanz-tooltip {
+  background: #1e293b;
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+/* Radar Titik Kita & UMKM Sekitar */
+.radar-surface {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(20, 184, 166, 0.11) 0%,
+    rgba(240, 253, 250, 0.65) 38%,
+    #ffffff 74%,
+    #f8fafc 100%
+  );
+}
+
+[data-theme='dark'] .radar-surface {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(20, 184, 166, 0.18) 0%,
+    rgba(15, 23, 42, 0.85) 45%,
+    #0b1120 100%
+  );
+}
+
+@keyframes radar-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes radar-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.25;
+  }
+}
+
+.radar-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(13, 148, 136, 0.04) 40deg,
+    rgba(13, 148, 136, 0.15) 68deg,
+    transparent 70deg
+  );
+  animation: radar-spin 12s linear infinite;
+}
+
+.radar-pulse-ring {
+  animation: radar-pulse 2.8s ease-in-out infinite;
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
