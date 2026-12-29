@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,26 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT_DIR, 'data');
 const TUNNEL_FILE = path.join(DATA_DIR, 'tunnel.json');
-const PORT = Number(process.env.PORT || 3000);
+const PREFERRED_PORT = Number(process.env.PORT || 3000);
+
+function isPortAvailable(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.once('listening', () => {
+      srv.close(() => resolve(true));
+    });
+    srv.listen(port, '0.0.0.0');
+  });
+}
+
+async function findFreePort(startPort) {
+  const candidates = [startPort, 3005, 3006, 3007, 3008, 3010];
+  for (const p of candidates) {
+    if (await isPortAvailable(p)) return p;
+  }
+  return startPort + 20;
+}
 
 function getLanIp() {
   const ifaces = os.networkInterfaces();
@@ -49,8 +69,8 @@ function saveTunnelInfo(tunnelUrl, provider) {
   );
 }
 
-async function printBanner(tunnelUrl, provider) {
-  const lanUrl = `http://${getLanIp()}:${PORT}`;
+async function printBanner(port, tunnelUrl, provider) {
+  const lanUrl = `http://${getLanIp()}:${port}`;
   console.log('\n======================================================');
   console.log('  MAMPIR MVP — SIAP DITES DI HP (PWA + GPS + HTTPS)');
   console.log('======================================================');
@@ -58,7 +78,7 @@ async function printBanner(tunnelUrl, provider) {
     console.log(`  HTTPS Publik (${provider}) : ${tunnelUrl}`);
   }
   console.log(`  Wi-Fi Lokal             : ${lanUrl}`);
-  console.log(`  Browser Laptop          : http://localhost:${PORT}`);
+  console.log(`  Browser Laptop          : http://localhost:${port}`);
   console.log('======================================================\n');
   const qrTarget = tunnelUrl || lanUrl;
   try {
@@ -70,7 +90,7 @@ async function printBanner(tunnelUrl, provider) {
   }
 }
 
-function startCloudflareTunnel() {
+function startCloudflareTunnel(port) {
   return new Promise(async (resolve, reject) => {
     try {
       if (!fs.existsSync(cloudflaredBin)) {
@@ -84,7 +104,7 @@ function startCloudflareTunnel() {
 
     const proc = spawn(
       cloudflaredBin,
-      ['tunnel', '--url', `http://127.0.0.1:${PORT}`, '--no-autoupdate'],
+      ['tunnel', '--url', `http://127.0.0.1:${port}`, '--no-autoupdate'],
       { stdio: ['ignore', 'pipe', 'pipe'] }
     );
 
@@ -123,7 +143,7 @@ function startCloudflareTunnel() {
   });
 }
 
-function startLocalhostRunTunnel() {
+function startLocalhostRunTunnel(port) {
   return new Promise((resolve, reject) => {
     const proc = spawn(
       'ssh',
@@ -133,7 +153,7 @@ function startLocalhostRunTunnel() {
         '-o',
         'ServerAliveInterval=30',
         '-R',
-        `80:127.0.0.1:${PORT}`,
+        `80:127.0.0.1:${port}`,
         'nokey@localhost.run',
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] }
@@ -177,8 +197,13 @@ function startLocalhostRunTunnel() {
 async function main() {
   clearTunnelFile();
 
+  const activePort = await findFreePort(PREFERRED_PORT);
+  if (activePort !== PREFERRED_PORT) {
+    console.log(`[Mampir Mobile] Port ${PREFERRED_PORT} sedang terpakai, otomatis memakai port ${activePort}.`);
+  }
+
   const serverProc = spawn(process.execPath, [path.join(ROOT_DIR, 'server', 'index.mjs')], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(activePort) },
     stdio: 'inherit',
   });
 
@@ -199,20 +224,20 @@ async function main() {
 
   try {
     console.log('[Mampir Mobile] Membuat link HTTPS publik untuk HP Anda...');
-    const cf = await startCloudflareTunnel();
+    const cf = await startCloudflareTunnel(activePort);
     tunnelProc = cf.proc;
     saveTunnelInfo(cf.url, cf.provider);
-    await printBanner(cf.url, cf.provider);
+    await printBanner(activePort, cf.url, cf.provider);
   } catch (err) {
     console.log(`[Mampir Mobile] Cloudflared tidak tersedia (${err.message}), mencoba fallback HTTPS...`);
     try {
-      const lhr = await startLocalhostRunTunnel();
+      const lhr = await startLocalhostRunTunnel(activePort);
       tunnelProc = lhr.proc;
       saveTunnelInfo(lhr.url, lhr.provider);
-      await printBanner(lhr.url, lhr.provider);
+      await printBanner(activePort, lhr.url, lhr.provider);
     } catch (err2) {
       console.log(`[Mampir Mobile] Tunnel publik gagal (${err2.message}). Menggunakan mode Wi-Fi Lokal.`);
-      await printBanner(null, null);
+      await printBanner(activePort, null, null);
     }
   }
 }

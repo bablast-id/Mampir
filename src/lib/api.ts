@@ -1,4 +1,10 @@
 import type {
+  CartCallRequest,
+  CartStatus,
+  CartStockLevel,
+  FleetCart,
+  FleetInfo,
+  FleetOverlap,
   ImpactSummary,
   MenuItem,
   OrderStatus,
@@ -200,4 +206,89 @@ export async function relocateDemoWarungs(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export interface FleetOverviewResponse {
+  fleet: FleetInfo;
+  carts: FleetCart[];
+  overlaps: FleetOverlap[];
+}
+
+export async function loginFleet(payload: {
+  role: 'juragan' | 'gerobak';
+  identifier?: string;
+  cartCode?: string;
+  pin: string;
+}): Promise<{
+  role: 'juragan' | 'gerobak';
+  fleet: FleetInfo;
+  carts?: FleetCart[];
+  cart?: FleetCart;
+  overlaps?: FleetOverlap[];
+}> {
+  return request('/api/fleet/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchFleetOverview(): Promise<FleetOverviewResponse> {
+  return request<FleetOverviewResponse>('/api/fleet');
+}
+
+export async function fetchPublicCarts(): Promise<FleetCart[]> {
+  const data = await request<{ carts: FleetCart[] }>('/api/fleet/public-carts');
+  return data.carts;
+}
+
+export async function pushCartLocation(
+  cartId: string,
+  payload: {
+    lat: number;
+    lng: number;
+    status?: CartStatus;
+    stockLevel?: CartStockLevel;
+    locationLabel?: string;
+    note?: string;
+    forcePoint?: boolean;
+  }
+): Promise<{ cart: FleetCart; overlaps: FleetOverlap[] }> {
+  return request(`/api/fleet/carts/${encodeURIComponent(cartId)}/location`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCartStatus(
+  cartId: string,
+  payload: { status?: CartStatus; stockLevel?: CartStockLevel; resetRoute?: boolean }
+): Promise<{ cart: FleetCart; overlaps: FleetOverlap[] }> {
+  return request(`/api/fleet/carts/${encodeURIComponent(cartId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function callRoamingCart(
+  cartId: string,
+  payload: { buyerName: string; lat: number; lng: number; landmark: string; note: string }
+): Promise<{ call: CartCallRequest; cart: FleetCart }> {
+  return request(`/api/fleet/carts/${encodeURIComponent(cartId)}/call`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCartCallStatus(
+  cartId: string,
+  callId: string,
+  status: 'waiting' | 'heading' | 'done'
+): Promise<{ call: CartCallRequest; cart: FleetCart }> {
+  return request(
+    `/api/fleet/carts/${encodeURIComponent(cartId)}/call/${encodeURIComponent(callId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
+  );
 }

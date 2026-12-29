@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mampir-pwa-v5';
+const CACHE_NAME = 'mampir-pwa-v8';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

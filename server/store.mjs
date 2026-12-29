@@ -28,6 +28,12 @@ export function ensureDb() {
       parsed.orders = createSeedData().orders || [];
       writeDb(parsed);
     }
+    if (!parsed.fleet || !Array.isArray(parsed.fleetCarts)) {
+      const seed = createSeedData();
+      parsed.fleet = seed.fleet;
+      parsed.fleetCarts = seed.fleetCarts;
+      writeDb(parsed);
+    }
     return parsed;
   } catch {
     const initial = createSeedData();

@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Crosshair, List, Map as MapIcon, MapPin, Radar, Search, Sparkles } from 'lucide-react';
-import type { UserCoords, Warung, WarungCategory } from '../types/jajanz';
+import { Crosshair, List, Map as MapIcon, MapPin, Radar, Search, Sparkles, Truck } from 'lucide-react';
+import type { FleetCart, UserCoords, Warung, WarungCategory } from '../types/jajanz';
 import { CATEGORIES } from '../lib/categories';
-import { DEFAULT_COORDS, haversineMeters, isSponsorshipActive } from '../lib/geo';
+import { DEFAULT_COORDS, formatDistance, formatWalkTime, haversineMeters, isSponsorshipActive } from '../lib/geo';
+import { callRoamingCart } from '../lib/api';
 import { WarungMap } from '../components/WarungMap';
 import { WarungRadar } from '../components/WarungRadar';
 import { WarungCard } from '../components/WarungCard';
 
 interface ExplorePageProps {
   warungs: Warung[];
+  roamingCarts: FleetCart[];
   loading: boolean;
   theme: 'dark' | 'light';
   mobilePreview?: boolean;
@@ -17,6 +19,7 @@ interface ExplorePageProps {
   onRequestGps: () => void;
   onChangeCoords: (coords: UserCoords) => void;
   onOpenDetail: (warung: Warung) => void;
+  onOpenFleet: () => void;
   onToast: (message: string) => void;
 }
 
@@ -29,6 +32,7 @@ const RADIUS_OPTIONS: Array<{ value: number | null; label: string }> = [
 
 export function ExplorePage({
   warungs,
+  roamingCarts,
   loading,
   theme,
   mobilePreview = false,
@@ -37,8 +41,10 @@ export function ExplorePage({
   onRequestGps,
   onChangeCoords,
   onOpenDetail,
+  onOpenFleet,
   onToast,
 }: ExplorePageProps) {
+  const [callingCartId, setCallingCartId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [radiusMeters, setRadiusMeters] = useState<number | null>(null);
   const [category, setCategory] = useState<WarungCategory | 'all'>('all');
@@ -86,25 +92,50 @@ export function ExplorePage({
     onToast('Peta dipusatkan ke Warung Ibu Ita, Bogor.');
   }
 
+  const nearbyCarts = useMemo(() => {
+    return roamingCarts
+      .map((cart) => ({
+        cart,
+        distance: haversineMeters(userCoords, { lat: cart.lat, lng: cart.lng }),
+      }))
+      .sort((a, b) => a.distance - b.distance);
+  }, [roamingCarts, userCoords]);
+
+  async function handleCallCart(cart: FleetCart) {
+    setCallingCartId(cart.id);
+    try {
+      await callRoamingCart(cart.id, {
+        buyerName: 'Warga Mampir',
+        lat: userCoords.lat,
+        lng: userCoords.lng,
+        landmark: userCoords.label || 'Posisi GPS Pembeli',
+        note: 'Bang, tolong mampir ke sini ya saya mau beli!',
+      });
+      onToast(`👋 Panggilan terkirim ke ${cart.name}! Abang gerobak & Juragan langsung menerima lokasi Anda.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Gagal memanggil gerobak.');
+    } finally {
+      setCallingCartId(null);
+    }
+  }
+
   const forceMobile = mobilePreview;
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-4 pb-24 md:pb-8 space-y-4">
       {/* Clean Minimal Value Strip */}
-      <div className="rounded-2xl bg-brand-500/10 border border-brand-500/20 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center text-base flex-shrink-0">
+      <div className="rounded-2xl bg-brand-500/10 border border-brand-500/20 px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-7 h-7 rounded-lg bg-brand-600 text-white flex items-center justify-center text-sm flex-shrink-0">
             🚶
           </span>
-          <div className="text-xs sm:text-sm text-sub">
-            <strong className="text-main">Rp 0 Komisi · Rp 0 Ongkir · Tanpa Rating Publik.</strong>{' '}
-            <span className="hidden sm:inline">
-              Titip siapkan & ambil jalan kaki langsung ke warung sekitar.
-            </span>
+          <div className="text-[11px] sm:text-sm text-sub leading-tight truncate">
+            <strong className="text-main">Rp 0 Komisi · Rp 0 Ongkir</strong>
+            <span className="hidden sm:inline"> · Tanpa Rating Publik · Ambil jalan kaki langsung ke warung.</span>
           </div>
         </div>
-        <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--bg-card)] text-brand-700 border border-brand-500/25">
-          {warungsWithDistance.length} warung ditemukan
+        <span className="font-mono text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--bg-card)] text-brand-700 border border-brand-500/25 whitespace-nowrap flex-shrink-0">
+          {warungsWithDistance.length} warung
         </span>
       </div>
 
@@ -165,24 +196,24 @@ export function ExplorePage({
         </div>
 
         {/* Search + Radius */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nasi uduk, bakso, jamu, Mak Ijah, atau nama gang..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl surface-elevated text-sm text-main placeholder:text-muted focus:outline-none focus:border-brand-500"
+              placeholder="Cari warung, menu, atau nama gang..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl surface-elevated text-sm text-main placeholder:text-muted focus:outline-none focus:border-brand-500"
             />
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {RADIUS_OPTIONS.map((opt) => (
               <button
                 key={opt.label}
                 type="button"
                 onClick={() => setRadiusMeters(opt.value)}
-                className={`px-3 py-2 rounded-xl text-xs font-mono font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold whitespace-nowrap flex-shrink-0 transition-colors ${
                   radiusMeters === opt.value
                     ? 'bg-brand-600 text-white'
                     : 'surface-elevated text-sub hover:border-brand-500'
@@ -194,23 +225,34 @@ export function ExplorePage({
           </div>
         </div>
 
-        {/* Quick Toggles & Categories */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Single-row horizontal scrollable filters & categories on mobile */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => setCategory('all')}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 ${
+              category === 'all'
+                ? 'bg-brand-600 text-white border-brand-600'
+                : 'surface-elevated text-sub'
+            }`}
+          >
+            Semua
+          </button>
           <button
             type="button"
             onClick={() => setOnlyOpen((v) => !v)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 transition-colors ${
               onlyOpen
                 ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700'
                 : 'surface-elevated text-sub'
             }`}
           >
-            🟢 Buka Sekarang
+            🟢 Buka
           </button>
           <button
             type="button"
             onClick={() => setOnlyHiddenGem((v) => !v)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 transition-colors ${
               onlyHiddenGem
                 ? 'bg-sky-500/15 border-sky-500 text-sky-700'
                 : 'surface-elevated text-sub'
@@ -221,35 +263,21 @@ export function ExplorePage({
           <button
             type="button"
             onClick={() => setOnlySponsored((v) => !v)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 transition-colors ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0 transition-colors ${
               onlySponsored
                 ? 'bg-accent-500/15 border-accent-500 text-accent-600'
                 : 'surface-elevated text-sub'
             }`}
           >
             <Sparkles className="w-3 h-3" />
-            Sorotan Warga
-          </button>
-
-          <span className="h-4 w-px bg-[var(--border-subtle)] mx-1 hidden sm:inline-block" />
-
-          <button
-            type="button"
-            onClick={() => setCategory('all')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              category === 'all'
-                ? 'bg-brand-600 text-white border-brand-600'
-                : 'surface-elevated text-sub'
-            }`}
-          >
-            Semua
+            Sorotan
           </button>
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 ${
                 category === cat.id
                   ? 'bg-brand-600 text-white border-brand-600'
                   : 'surface-elevated text-sub hover:border-brand-500/50'
@@ -260,6 +288,59 @@ export function ExplorePage({
           ))}
         </div>
       </div>
+
+      {/* Active Roaming Carts Strip ("Gerobak Keliling Lewat Sekitar") */}
+      {nearbyCarts.length > 0 && (
+        <div className="surface-card rounded-2xl p-3.5 space-y-2.5 border-accent-500/25">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold text-main flex items-center gap-1.5">
+              <Truck className="w-4 h-4 text-accent-500" />
+              <span>Gerobak Keliling Aktif ({nearbyCarts.length} unit melintas)</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenFleet}
+              className="text-[11px] font-bold text-brand-600 hover:underline"
+            >
+              Pantau Armada →
+            </button>
+          </div>
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            {nearbyCarts.map(({ cart, distance }) => (
+              <div
+                key={cart.id}
+                className="min-w-[250px] p-3 rounded-xl surface-elevated flex flex-col justify-between gap-2.5 flex-shrink-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-7 h-7 rounded-full text-white font-mono text-[11px] font-extrabold flex items-center justify-center flex-shrink-0"
+                    style={{ backgroundColor: cart.color }}
+                  >
+                    #{cart.number}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-main truncate">{cart.name}</div>
+                    <div className="text-[10px] text-muted truncate">{cart.lastLocationLabel}</div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-semibold text-brand-700 whitespace-nowrap">
+                    {formatDistance(distance)} · {formatWalkTime(distance).replace(' jalan kaki', '')}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={callingCartId === cart.id}
+                    onClick={() => handleCallCart(cart)}
+                    className="px-3 py-1.5 rounded-lg bg-accent-500 hover:bg-accent-600 text-white text-[11px] font-bold whitespace-nowrap flex-shrink-0 disabled:opacity-50"
+                  >
+                    {callingCartId === cart.id ? 'Memanggil...' : '👋 Panggil'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Visual Mode Switcher: Radar UMKM / Peta Jalan / Hanya Daftar */}
       <div className="flex flex-wrap items-center justify-between gap-2">

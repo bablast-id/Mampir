@@ -115,6 +115,39 @@ function formatRp(num) {
   return `Rp ${Number(num || 0).toLocaleString('id-ID')}`;
 }
 
+function haversineMetersServer(a, b) {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Math.round(2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
+}
+
+function computeFleetOverlaps(carts) {
+  const active = carts.filter((c) => c.status !== 'offline');
+  const overlaps = [];
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const dist = haversineMetersServer(active[i], active[j]);
+      if (dist <= 150) {
+        overlaps.push({
+          cartAId: active[i].id,
+          cartAName: active[i].name,
+          cartBId: active[j].id,
+          cartBName: active[j].name,
+          distanceMeters: dist,
+        });
+      }
+    }
+  }
+  return overlaps;
+}
+
 function pushActivity(db, type, message, warungId) {
   db.activities.unshift({
     id: `act-${crypto.randomUUID().slice(0, 8)}`,
@@ -224,6 +257,248 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/impact') {
     const db = readDb();
     sendJson(res, 200, computeImpact(db));
+    return true;
+  }
+
+  // POST /api/fleet/login — 2 login modes: 'juragan' (owner of 5 carts) or 'gerobak' (driver #1-#5)
+  if (req.method === 'POST' && pathname === '/api/fleet/login') {
+    const body = await readJsonBody(req);
+    const role = String(body.role || '');
+    const pin = String(body.pin || '').trim();
+    const db = readDb();
+    const fleet = db.fleet;
+    const carts = db.fleetCarts || [];
+
+    if (role === 'juragan') {
+      const identifier = String(body.identifier || '').trim().toLowerCase();
+      const normPhone = normalizeWa(identifier);
+      const validId =
+        identifier === fleet.username.toLowerCase() ||
+        normPhone === fleet.phone ||
+        identifier === '081200009000';
+      if (!validId || pin !== fleet.pin) {
+        sendJson(res, 401, {
+          error: 'Kode/HP Juragan atau PIN salah. Demo: kode "juragan", PIN "1234".',
+        });
+        return true;
+      }
+      sendJson(res, 200, {
+        role: 'juragan',
+        fleet,
+        carts,
+        overlaps: computeFleetOverlaps(carts),
+      });
+      return true;
+    }
+
+    if (role === 'gerobak') {
+      const cartCode = String(body.cartCode || '').trim().toUpperCase();
+      const cart = carts.find(
+        (c) =>
+          c.code.toUpperCase() === cartCode ||
+          c.id === body.cartId ||
+          String(c.number) === cartCode
+      );
+      if (!cart || (pin !== cart.pin && pin !== '1234')) {
+        sendJson(res, 401, {
+          error: 'Kode Gerobak atau PIN salah. Contoh: G1 PIN 1111, G2 PIN 2222 (atau 1234).',
+        });
+        return true;
+      }
+      sendJson(res, 200, {
+        role: 'gerobak',
+        fleet,
+        cart,
+      });
+      return true;
+    }
+
+    sendJson(res, 400, { error: 'Pilih mode login: juragan atau gerobak.' });
+    return true;
+  }
+
+  // GET /api/fleet — full fleet overview for Juragan / cart polling
+  if (req.method === 'GET' && pathname === '/api/fleet') {
+    const db = readDb();
+    const carts = db.fleetCarts || [];
+    sendJson(res, 200, {
+      fleet: db.fleet,
+      carts,
+      overlaps: computeFleetOverlaps(carts),
+    });
+    return true;
+  }
+
+  // GET /api/fleet/public-carts — active roaming carts visible to buyers
+  if (req.method === 'GET' && pathname === '/api/fleet/public-carts') {
+    const db = readDb();
+    const activeCarts = (db.fleetCarts || [])
+      .filter((c) => c.status !== 'offline')
+      .map((c) => ({
+        id: c.id,
+        fleetId: c.fleetId,
+        code: c.code,
+        number: c.number,
+        name: c.name,
+        businessName: db.fleet?.businessName || 'Gerobak Keliling',
+        driverName: c.driverName,
+        whatsapp: c.whatsapp,
+        color: c.color,
+        emoji: c.emoji,
+        status: c.status,
+        stockLevel: c.stockLevel,
+        lat: c.lat,
+        lng: c.lng,
+        lastLocationLabel: c.lastLocationLabel,
+        lastUpdatedAt: c.lastUpdatedAt,
+        todayRoute: [],
+        callRequests: [],
+      }));
+    sendJson(res, 200, { carts: activeCarts });
+    return true;
+  }
+
+  // POST /api/fleet/carts/:id/location — live GPS ping or check-in from driver phone
+  const cartLocMatch = pathname.match(/^\/api\/fleet\/carts\/([^/]+)\/location$/);
+  if (req.method === 'POST' && cartLocMatch) {
+    const cartId = decodeURIComponent(cartLocMatch[1]);
+    const body = await readJsonBody(req);
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      sendJson(res, 400, { error: 'Koordinat GPS tidak valid.' });
+      return true;
+    }
+    const db = readDb();
+    const cart = (db.fleetCarts || []).find((c) => c.id === cartId);
+    if (!cart) {
+      sendJson(res, 404, { error: 'Gerobak tidak ditemukan.' });
+      return true;
+    }
+
+    const nowIso = new Date().toISOString();
+    const lastPt = cart.todayRoute?.[cart.todayRoute.length - 1];
+    const movedMeters = lastPt ? haversineMetersServer(lastPt, { lat, lng }) : 999;
+
+    cart.lat = Number(lat.toFixed(6));
+    cart.lng = Number(lng.toFixed(6));
+    cart.lastUpdatedAt = nowIso;
+    if (typeof body.locationLabel === 'string' && body.locationLabel.trim()) {
+      cart.lastLocationLabel = body.locationLabel.trim();
+    }
+    if (body.status && ['roaming', 'parked', 'low_stock', 'offline'].includes(body.status)) {
+      cart.status = body.status;
+    } else if (cart.status === 'offline') {
+      cart.status = 'roaming';
+    }
+    if (body.stockLevel && ['banyak', 'setengah', 'hampir_habis'].includes(body.stockLevel)) {
+      cart.stockLevel = body.stockLevel;
+    }
+
+    if (movedMeters >= 10 || body.forcePoint || (body.note && String(body.note).trim())) {
+      cart.todayRoute = [
+        ...(cart.todayRoute || []),
+        {
+          lat: cart.lat,
+          lng: cart.lng,
+          timestamp: nowIso,
+          note: body.note ? String(body.note).trim() : undefined,
+        },
+      ].slice(-120);
+    }
+
+    writeDb(db);
+    sendJson(res, 200, { cart, overlaps: computeFleetOverlaps(db.fleetCarts) });
+    return true;
+  }
+
+  // PATCH /api/fleet/carts/:id/status — update status, stockLevel, or reset today's route
+  const cartStatusMatch = pathname.match(/^\/api\/fleet\/carts\/([^/]+)\/status$/);
+  if (req.method === 'PATCH' && cartStatusMatch) {
+    const cartId = decodeURIComponent(cartStatusMatch[1]);
+    const body = await readJsonBody(req);
+    const db = readDb();
+    const cart = (db.fleetCarts || []).find((c) => c.id === cartId);
+    if (!cart) {
+      sendJson(res, 404, { error: 'Gerobak tidak ditemukan.' });
+      return true;
+    }
+    const nowIso = new Date().toISOString();
+    if (body.status && ['roaming', 'parked', 'low_stock', 'offline'].includes(body.status)) {
+      cart.status = body.status;
+    }
+    if (body.stockLevel && ['banyak', 'setengah', 'hampir_habis'].includes(body.stockLevel)) {
+      cart.stockLevel = body.stockLevel;
+      if (body.stockLevel === 'hampir_habis' && cart.status !== 'offline') {
+        cart.status = 'low_stock';
+      }
+    }
+    if (body.resetRoute) {
+      cart.todayRoute = [
+        { lat: cart.lat, lng: cart.lng, timestamp: nowIso, note: 'Rute baru dimulai' },
+      ];
+    }
+    cart.lastUpdatedAt = nowIso;
+    writeDb(db);
+    sendJson(res, 200, { cart, overlaps: computeFleetOverlaps(db.fleetCarts) });
+    return true;
+  }
+
+  // POST /api/fleet/carts/:id/call — buyer calls a nearby roaming cart
+  const cartCallMatch = pathname.match(/^\/api\/fleet\/carts\/([^/]+)\/call$/);
+  if (req.method === 'POST' && cartCallMatch) {
+    const cartId = decodeURIComponent(cartCallMatch[1]);
+    const body = await readJsonBody(req);
+    const db = readDb();
+    const cart = (db.fleetCarts || []).find((c) => c.id === cartId);
+    if (!cart) {
+      sendJson(res, 404, { error: 'Gerobak tidak ditemukan.' });
+      return true;
+    }
+    const call = {
+      id: `call-${crypto.randomUUID().slice(0, 8)}`,
+      buyerName: String(body.buyerName || '').trim() || 'Warga Sekitar',
+      lat: Number(body.lat) || cart.lat,
+      lng: Number(body.lng) || cart.lng,
+      landmark: String(body.landmark || '').trim() || 'Di sekitar posisi GPS pembeli',
+      note: String(body.note || '').trim() || 'Tunggu sebentar Bang, saya mau beli!',
+      status: 'waiting',
+      createdAt: new Date().toISOString(),
+    };
+    cart.callRequests = [call, ...(cart.callRequests || [])].slice(0, 20);
+    pushActivity(
+      db,
+      'status',
+      `${call.buyerName} memanggil ${cart.name} ke ${call.landmark} 👋`,
+      cart.id
+    );
+    writeDb(db);
+    sendJson(res, 201, { call, cart });
+    return true;
+  }
+
+  // PATCH /api/fleet/carts/:id/call/:callId — driver updates buyer call status
+  const cartCallUpdateMatch = pathname.match(/^\/api\/fleet\/carts\/([^/]+)\/call\/([^/]+)$/);
+  if (req.method === 'PATCH' && cartCallUpdateMatch) {
+    const cartId = decodeURIComponent(cartCallUpdateMatch[1]);
+    const callId = decodeURIComponent(cartCallUpdateMatch[2]);
+    const body = await readJsonBody(req);
+    const db = readDb();
+    const cart = (db.fleetCarts || []).find((c) => c.id === cartId);
+    if (!cart) {
+      sendJson(res, 404, { error: 'Gerobak tidak ditemukan.' });
+      return true;
+    }
+    const call = (cart.callRequests || []).find((c) => c.id === callId);
+    if (!call) {
+      sendJson(res, 404, { error: 'Panggilan tidak ditemukan.' });
+      return true;
+    }
+    if (['waiting', 'heading', 'done'].includes(body.status)) {
+      call.status = body.status;
+    }
+    writeDb(db);
+    sendJson(res, 200, { call, cart });
     return true;
   }
 

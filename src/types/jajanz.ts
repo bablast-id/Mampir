@@ -134,4 +134,66 @@ export interface PickupOrder {
   updatedAt: string;
 }
 
-export type AppRoute = 'explore' | 'orders' | 'register' | 'seller' | 'impact';
+export type CartStatus = 'roaming' | 'parked' | 'low_stock' | 'offline';
+export type CartStockLevel = 'banyak' | 'setengah' | 'hampir_habis';
+
+export interface RoutePoint {
+  lat: number;
+  lng: number;
+  timestamp: string;
+  note?: string;
+}
+
+export interface CartCallRequest {
+  id: string;
+  buyerName: string;
+  lat: number;
+  lng: number;
+  landmark: string;
+  note: string;
+  status: 'waiting' | 'heading' | 'done';
+  createdAt: string;
+}
+
+export interface FleetInfo {
+  id: string;
+  businessName: string;
+  ownerName: string;
+  username: string;
+  phone: string;
+  emoji: string;
+  baseLat: number;
+  baseLng: number;
+  area: string;
+}
+
+export interface FleetCart {
+  id: string;
+  fleetId: string;
+  code: string;
+  number: number;
+  name: string;
+  businessName?: string;
+  driverName: string;
+  whatsapp: string;
+  color: string;
+  emoji: string;
+  status: CartStatus;
+  stockLevel: CartStockLevel;
+  lat: number;
+  lng: number;
+  lastLocationLabel: string;
+  lastUpdatedAt: string;
+  todayRoute: RoutePoint[];
+  callRequests: CartCallRequest[];
+}
+
+export interface FleetOverlap {
+  cartAId: string;
+  cartAName: string;
+  cartBId: string;
+  cartBName: string;
+  distanceMeters: number;
+}
+
+export type AppRoute = 'explore' | 'orders' | 'fleet' | 'register' | 'seller' | 'impact';

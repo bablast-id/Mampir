@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, ExternalLink, RefreshCw, Sparkles, Store, Wallet } from 'lucide-react';
+import { RefreshCw, Sparkles, Store, Wallet } from 'lucide-react';
 import type { ImpactSummary } from '../types/jajanz';
 import { formatRelativeTime, formatRupiah } from '../lib/geo';
 
@@ -38,15 +38,6 @@ export function ImpactPage({ impact, onRefresh }: ImpactPageProps) {
             <RefreshCw className="w-3.5 h-3.5" />
             Segarkan
           </button>
-          <a
-            href="/manifesto.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            Baca Manifesto
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
         </div>
       </div>
 
@@ -283,14 +274,6 @@ export function ImpactPage({ impact, onRefresh }: ImpactPageProps) {
                 {impact?.totalHiddenGems ?? 0} Hidden Gem · {impact?.totalSponsored ?? 0} Sorotan
                 Warga
               </span>
-              <a
-                href="/manifesto.html"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-brand-600 hover:underline inline-flex items-center gap-1 font-semibold"
-              >
-                Manifesto <ArrowRight className="w-3 h-3" />
-              </a>
             </div>
           </div>
         </div>
